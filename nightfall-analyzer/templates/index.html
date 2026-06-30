@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nightfall AI — Event Intelligence</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #06091a;
+      --surface: #0d1426;
+      --card: #111d30;
+      --border: #1a2d4a;
+      --border2: #243652;
+      --accent: #3b82f6;
+      --accent-glow: #3b82f630;
+      --green: #10b981;
+      --green-glow: #10b98120;
+      --red: #ef4444;
+      --red-glow: #ef444420;
+      --purple: #8b5cf6;
+      --orange: #f59e0b;
+      --cyan: #06b6d4;
+      --text: #e2e8f0;
+      --muted: #64748b;
+      --muted2: #94a3b8;
+      --radius: 14px;
+      --radius-sm: 8px;
+    }
+
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+    @keyframes countUp { from { opacity: 0; transform: scale(0.8); } to { opacity: 1; transform: scale(1); } }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
+      min-height: 100vh;
+      background-image:
+        radial-gradient(ellipse 80% 50% at 50% -20%, #1a3a6620, transparent),
+        radial-gradient(ellipse 40% 30% at 80% 80%, #3b82f608, transparent);
+    }
+
+    /* ── Header ── */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 32px;
+      border-bottom: 1px solid var(--border);
+      background: linear-gradient(180deg, #0d1f3a10 0%, transparent 100%);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      backdrop-filter: blur(12px);
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .logo-icon {
+      width: 38px; height: 38px;
+      background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.2rem;
+      box-shadow: 0 0 20px #3b82f640;
+    }
+    .logo h1 { font-size: 1.1rem; font-weight: 700; letter-spacing: -0.02em; }
+    .logo h1 span { color: var(--accent); }
+    .logo p { font-size: 0.72rem; color: var(--muted); margin-top: 1px; }
+
+    .header-right { display: flex; align-items: center; gap: 14px; }
+    #last-updated { font-size: 0.72rem; color: var(--muted); }
+
+    .live-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+      animation: pulse 2s infinite;
+      display: none;
+    }
+    .live-dot.active { display: inline-block; }
+
+    .btn {
+      background: linear-gradient(135deg, #3b82f6, #2563eb);
+      color: #fff;
+      border: none;
+      padding: 9px 20px;
+      border-radius: var(--radius-sm);
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.82rem;
+      letter-spacing: 0.01em;
+      transition: all 0.2s;
+      box-shadow: 0 4px 14px #3b82f630;
+    }
+    .btn:hover { transform: translateY(-1px); box-shadow: 0 6px 20px #3b82f650; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+    /* ── Main container ── */
+    main { padding: 32px; }
+
+    /* ── Loader ── */
+    .loader {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      height: 320px;
+    }
+    .loader.active { display: flex; }
+    .spinner-ring {
+      width: 52px; height: 52px;
+      border-radius: 50%;
+      border: 3px solid var(--border2);
+      border-top-color: var(--accent);
+      animation: spin 0.7s linear infinite;
+    }
+    .loader p { color: var(--muted); font-size: 0.85rem; }
+    .loader small { color: var(--muted); font-size: 0.72rem; opacity: 0.6; }
+
+    #error-msg {
+      background: #1a0808;
+      border: 1px solid #5c1a1a;
+      color: #fca5a5;
+      padding: 16px 20px;
+      border-radius: var(--radius);
+      margin-bottom: 24px;
+      font-size: 0.85rem;
+      display: none;
+    }
+
+    /* ── Section headers ── */
+    .section-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    .section-icon {
+      width: 32px; height: 32px;
+      border-radius: var(--radius-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.9rem;
+      flex-shrink: 0;
+    }
+    .section-header h2 { font-size: 1rem; font-weight: 700; }
+    .section-header p { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    .section-divider {
+      margin: 36px 0;
+      border: none;
+      border-top: 1px solid var(--border);
+    }
+
+    /* ── Stat cards ── */
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 14px;
+      margin-bottom: 28px;
+    }
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.2s, border-color 0.2s;
+      animation: fadeUp 0.4s ease both;
+    }
+    .stat-card:hover { transform: translateY(-2px); border-color: var(--border2); }
+    .stat-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+    }
+    .stat-card .icon {
+      font-size: 1.3rem;
+      margin-bottom: 10px;
+      display: block;
+    }
+    .stat-card .label { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 6px; }
+    .stat-card .value { font-size: 1.9rem; font-weight: 800; line-height: 1; letter-spacing: -0.03em; animation: countUp 0.5s ease; }
+    .stat-card .sub { font-size: 0.7rem; color: var(--muted2); margin-top: 6px; }
+    .stat-card .glow-bg {
+      position: absolute;
+      bottom: -20px; right: -20px;
+      width: 80px; height: 80px;
+      border-radius: 50%;
+      opacity: 0.08;
+    }
+
+    /* ── LLM Analysis panel ── */
+    .analysis-panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin-bottom: 28px;
+      animation: fadeUp 0.4s 0.1s ease both;
+    }
+    .analysis-panel-header {
+      background: linear-gradient(135deg, #0f2040, #111d30);
+      padding: 18px 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .analysis-panel-header h2 { font-size: 0.95rem; font-weight: 700; }
+    .analysis-panel-body { padding: 24px; }
+    .analysis-summary {
+      font-size: 0.88rem;
+      line-height: 1.75;
+      color: var(--text);
+      padding: 16px;
+      background: #0d1f3a50;
+      border-radius: var(--radius-sm);
+      border-left: 3px solid var(--accent);
+      margin-bottom: 20px;
+    }
+    .analysis-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 800px) { .analysis-grid { grid-template-columns: 1fr; } }
+    .analysis-col h3 {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .analysis-col h3::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; }
+    .analysis-col.events h3::before { background: var(--accent); }
+    .analysis-col.anomalies h3::before { background: var(--red); }
+    .analysis-col.insights h3::before { background: var(--green); }
+    .analysis-item {
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 0.78rem;
+      line-height: 1.5;
+      margin-bottom: 6px;
+      border: 1px solid transparent;
+    }
+    .analysis-item.event { background: #0d1f3a; border-color: #1a3a6a; }
+    .analysis-item.anomaly { background: #1a0808; border-color: #5c1a1a; color: #fca5a5; }
+    .analysis-item.insight { background: #0a1f16; border-color: #1a4a30; color: #6ee7b7; }
+
+    /* ── Charts ── */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    @media (min-width: 1400px) { .charts-grid { grid-template-columns: 1fr 1fr 1fr; } }
+    @media (min-width: 1400px) { .charts-grid .chart-full { grid-column: 1 / -1; } }
+    @media (max-width: 900px) { .charts-grid { grid-template-columns: 1fr; } }
+    .chart-full { grid-column: 1 / -1; }
+
+    .chart-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      animation: fadeUp 0.4s 0.15s ease both;
+      transition: border-color 0.2s;
+    }
+    .chart-card:hover { border-color: var(--border2); }
+    .chart-card h3 {
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      margin-bottom: 18px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .chart-card h3 .dot { width: 7px; height: 7px; border-radius: 50%; }
+    .chart-card canvas { max-height: 260px; }
+
+    /* ── Outbound section ── */
+    .outbound-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+    .ws-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #0a1f16;
+      border: 1px solid #1a4a30;
+      color: var(--green);
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      font-family: monospace;
+    }
+    .ws-badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--green); display: inline-block; animation: pulse 2s infinite; }
+
+    /* ── Source code section ── */
+    .enum-block {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 10px;
+      overflow: hidden;
+      transition: border-color 0.2s;
+    }
+    .enum-block:hover { border-color: var(--border2); }
+    .enum-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 20px;
+      cursor: pointer;
+      user-select: none;
+      transition: background 0.15s;
+    }
+    .enum-header:hover { background: #ffffff05; }
+    .enum-header-left { display: flex; align-items: center; gap: 12px; }
+    .enum-header h4 { font-size: 0.88rem; font-weight: 700; font-family: monospace; }
+    .enum-header .meta { display: flex; align-items: center; gap: 10px; font-size: 0.75rem; color: var(--muted); }
+    .enum-chevron { color: var(--muted); transition: transform 0.2s; font-size: 0.75rem; }
+    .enum-chevron.open { transform: rotate(90deg); }
+
+    .coverage-bar-wrap {
+      width: 80px;
+      height: 6px;
+      background: var(--border2);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .coverage-bar-fill { height: 100%; border-radius: 3px; transition: width 0.5s ease; }
+
+    .coverage-pill {
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 0.68rem;
+      font-weight: 700;
+    }
+    .subsystem-tag {
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 0.65rem;
+      background: #1a2d4a;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-weight: 600;
+    }
+
+    .enum-body {
+      max-height: 0;
+      overflow: hidden;
+      transition: max-height 0.3s ease, padding 0.2s;
+    }
+    .enum-body.open { max-height: 1000px; padding: 0 20px 18px; }
+    .enum-desc { font-size: 0.78rem; color: var(--muted2); margin-bottom: 14px; line-height: 1.5; }
+    .case-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 8px;
+    }
+    .case-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 0.76rem;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      transition: all 0.15s;
+    }
+    .case-pill:hover { transform: translateX(2px); }
+    .case-pill.observed { border-color: #1a4a30; background: #0a1f1680; }
+    .case-pill.unobserved { border-color: #2d1515; background: #1a080880; opacity: 0.65; }
+    .case-mark { font-size: 0.75rem; width: 14px; flex-shrink: 0; }
+    .case-name { font-weight: 600; flex: 1; font-family: monospace; font-size: 0.75rem; }
+    .case-raw { font-size: 0.65rem; color: var(--muted); font-family: monospace; background: var(--bg); padding: 1px 5px; border-radius: 3px; }
+    .case-count { font-size: 0.68rem; color: var(--green); font-weight: 700; white-space: nowrap; background: #0a1f1680; padding: 2px 6px; border-radius: 4px; }
+
+    /* ── Domain table ── */
+    .domain-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
+    .domain-table th { text-align: left; color: var(--muted); font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.07em; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+    .domain-table td { padding: 7px 12px; border-bottom: 1px solid #0d1a2e; vertical-align: middle; }
+    .domain-table tr:last-child td { border-bottom: none; }
+    .domain-bar { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent), var(--purple)); margin-top: 3px; min-width: 4px; }
+
+    footer {
+      text-align: center;
+      padding: 32px;
+      font-size: 0.72rem;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      margin-top: 48px;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">🛡</div>
+    <div>
+      <h1>Nightfall <span>Intelligence</span></h1>
+      <p>Endpoint DLP Event Analyzer</p>
+    </div>
+  </div>
+  <div class="header-right">
+    <span class="live-dot" id="live-dot"></span>
+    <span id="last-updated"></span>
+    <a href="/traces" style="background:#1a2d4a;color:#94a3b8;border:1px solid #1a2d4a;padding:7px 16px;border-radius:7px;font-size:0.8rem;text-decoration:none;transition:all .15s;" onmouseover="this.style.color='#e2e8f0'" onmouseout="this.style.color='#94a3b8'">🔍 Hook Traces</a>
+    <button class="btn" id="refresh-btn" onclick="loadData()">▶ Analyze Logs</button>
+  </div>
+</header>
+
+<main>
+  <div id="error-msg"></div>
+  <div class="loader" id="loading">
+    <div class="spinner-ring"></div>
+    <p>Parsing logs + analyzing source code…</p>
+    <small>Reading endpoint, extension, and hooks relay logs</small>
+  </div>
+
+  <div id="content" style="display:none">
+
+    <!-- ── Overview ── -->
+    <div class="section-header">
+      <div class="section-icon" style="background:#1a2d4a">📊</div>
+      <div><h2>Overview</h2><p>All event sources — last 9 days</p></div>
+    </div>
+    <div class="stats-row" id="stats-row"></div>
+
+    <!-- LLM analysis -->
+    <div class="analysis-panel">
+      <div class="analysis-panel-header">
+        <span>🤖</span>
+        <h2>System Analysis</h2>
+      </div>
+      <div class="analysis-panel-body">
+        <div class="analysis-summary" id="llm-summary"></div>
+        <p style="font-size:0.78rem;color:var(--muted);margin-bottom:18px;font-style:italic" id="llm-activity"></p>
+        <div class="analysis-grid">
+          <div class="analysis-col events">
+            <h3>Key Events</h3>
+            <div id="llm-key-events"></div>
+          </div>
+          <div class="analysis-col anomalies">
+            <h3>Anomalies</h3>
+            <div id="llm-anomalies"></div>
+          </div>
+          <div class="analysis-col insights">
+            <h3>Insights</h3>
+            <div id="llm-insights"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Charts -->
+    <div class="charts-grid">
+      <div class="chart-card chart-full">
+        <h3><span class="dot" style="background:#3b82f6"></span>Events by Hour — Histogram</h3>
+        <canvas id="chart-hour"></canvas>
+      </div>
+      <div class="chart-card chart-full">
+        <h3><span class="dot" style="background:#8b5cf6"></span>Events per Day — Stacked by Category</h3>
+        <canvas id="chart-date-stacked"></canvas>
+      </div>
+      <div class="chart-card">
+        <h3><span class="dot" style="background:#10b981"></span>Event Categories</h3>
+        <canvas id="chart-category"></canvas>
+      </div>
+      <div class="chart-card">
+        <h3><span class="dot" style="background:#f59e0b"></span>Events by Source</h3>
+        <canvas id="chart-source"></canvas>
+      </div>
+    </div>
+
+    <!-- Category table -->
+    <div class="chart-card" style="margin-bottom:28px">
+      <h3><span class="dot" style="background:#06b6d4"></span>Category Reference</h3>
+      <table class="domain-table" id="cat-table"></table>
+    </div>
+
+    <hr class="section-divider" />
+
+    <!-- ── Outbound ── -->
+    <div class="section-header">
+      <div class="section-icon" style="background:#0a1f16">📡</div>
+      <div>
+        <div class="outbound-header">
+          <h2>Outbound to Nightfall Server</h2>
+          <span class="ws-badge">wss://endpointagent.nightfall.ai:8080</span>
+        </div>
+        <p>Events the local agent sends to the Nightfall cloud via WebSocket</p>
+      </div>
+    </div>
+
+    <div class="stats-row" id="outbound-stats"></div>
+
+    <div class="charts-grid">
+      <div class="chart-card chart-full">
+        <h3><span class="dot" style="background:#10b981"></span>Outbound Events by Hour</h3>
+        <canvas id="chart-out-hour"></canvas>
+      </div>
+      <div class="chart-card chart-full">
+        <h3><span class="dot" style="background:#06b6d4"></span>Outbound Events per Day — Stacked by Type</h3>
+        <canvas id="chart-out-date"></canvas>
+      </div>
+      <div class="chart-card">
+        <h3><span class="dot" style="background:#8b5cf6"></span>Outbound Event Types</h3>
+        <canvas id="chart-out-type"></canvas>
+      </div>
+      <div class="chart-card">
+        <h3><span class="dot" style="background:#f59e0b"></span>Top Domains Tracked</h3>
+        <canvas id="chart-out-domains"></canvas>
+      </div>
+    </div>
+
+    <!-- Domain detail table -->
+    <div class="chart-card" style="margin-bottom:28px">
+      <h3><span class="dot" style="background:#10b981"></span>Domain Activity Breakdown</h3>
+      <table class="domain-table" id="domain-detail-table">
+        <tr><th>Domain</th><th>Events</th><th>Share</th></tr>
+      </table>
+    </div>
+
+    <!-- Outbound type ref -->
+    <div class="chart-card" style="margin-bottom:28px">
+      <h3><span class="dot" style="background:#3b82f6"></span>Outbound Event Type Reference</h3>
+      <table class="domain-table" id="out-ref-table">
+        <tr><th></th><th>Event Type</th><th>Count</th><th>Description</th></tr>
+      </table>
+    </div>
+
+    <hr class="section-divider" />
+
+    <!-- ── Source code ── -->
+    <div class="section-header">
+      <div class="section-icon" style="background:#1a1040">🔬</div>
+      <div>
+        <h2>Source Code Event Types — Log Coverage</h2>
+        <p>Every enum defined in <code style="font-size:0.75rem;background:#1a2d4a;padding:1px 6px;border-radius:4px">endpoint-mac-agent</code> Swift source, cross-referenced against observed logs</p>
+      </div>
+    </div>
+
+    <div class="charts-grid" style="margin-bottom:20px">
+      <div class="chart-card">
+        <h3><span class="dot" style="background:#10b981"></span>Coverage by Enum</h3>
+        <canvas id="chart-src-coverage"></canvas>
+      </div>
+      <div class="chart-card">
+        <h3><span class="dot" style="background:#8b5cf6"></span>Coverage by Subsystem</h3>
+        <canvas id="chart-src-subsystem"></canvas>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:16px;margin-bottom:14px;font-size:0.75rem;color:var(--muted);align-items:center">
+      <span style="color:var(--green)">✓ green = observed in logs</span>
+      <span style="color:#ef4444aa">✗ red = never triggered</span>
+      <span style="margin-left:auto;font-size:0.7rem">Click any enum to expand ↓</span>
+    </div>
+    <div id="src-enum-blocks"></div>
+
+  </div><!-- /content -->
+</main>
+
+<footer>
+  Nightfall AI Event Intelligence · Rule-based engine · No external API required · <span id="footer-ts"></span>
+</footer>
+
+<script>
+Chart.defaults.color = '#64748b';
+Chart.defaults.borderColor = '#1a2d4a';
+Chart.defaults.font.family = "-apple-system, BlinkMacSystemFont, 'Inter', sans-serif";
+
+const PALETTE = [
+  '#3b82f6','#10b981','#8b5cf6','#f59e0b','#06b6d4',
+  '#ef4444','#ec4899','#84cc16','#f97316','#a78bfa',
+  '#34d399','#60a5fa','#fb923c','#e879f9','#4ade80',
+];
+
+const SUBSYSTEM_COLORS = {
+  exfil:'#ef4444', policy:'#8b5cf6', clipboard:'#3b82f6',
+  hooks:'#10b981', websocket:'#f59e0b', filesystem:'#06b6d4',
+  session:'#34d399', dlp:'#f97316', network:'#a78bfa', telemetry:'#ec4899',
+};
+
+const OUTBOUND_DESCRIPTIONS = {
+  clipboard_copy:       'Clipboard COPY scanned and verdict sent to server',
+  clipboard_paste:      'Clipboard PASTE allowed/denied — DLP verdict',
+  clipboard_permission: 'WebSocket CLIPBOARD_PERMISSION check',
+  clipboard_other:      'Other clipboard DLP event',
+  tab_changed:          'TAB_CHANGED — browser tab switch reported to server',
+  file_upload_cleanup:  'File upload session cleanup notification',
+  ws_connected:         'WebSocket connection to Nightfall server established',
+  ws_error:             'WebSocket error or unexpected closure',
+  ws_reconnect:         'Reconnect attempt after disconnect',
+  ws_send_failed:       'Message dropped — socket not connected',
+  ws_other:             'Other WebSocket protocol message',
+  sendlogs_heartbeat:   'Log batch uploaded to Nightfall (~every 60s)',
+  auth_failed:          'OAuth2 login attempt failed',
+  auth_ok:              'Authentication succeeded',
+};
+
+const CATEGORY_DESCRIPTIONS = {
+  browser_config:    'Chrome extension heartbeat — polls DLP config every ~60s',
+  extension_other:   'Browser extension scans, policy checks, content inspection',
+  hooks_relay:       'Claude Code hook relay — every tool call intercepted',
+  file_uploads:      'Browser file uploads monitored for sensitive data',
+  clipboard:         'Clipboard copy/paste tracking with source attribution',
+  claude_tool_calls: 'PreToolUse/PostToolUse hooks — each tool call inspected',
+  claude_prompts:    'UserPromptSubmit hooks — prompts scanned before sending',
+  ui_events:         'Agent status bar / tray icon lifecycle',
+  browser_tracking:  'Active browser tab URL captured for copy-source attribution',
+  network_extension: 'macOS Network Extension traffic filtering',
+  agent_lifecycle:   'Agent process start, stop, version upgrades',
+  daemon_comm:       'XPC communication between agent components',
+  screen_capture:    'Screen replay / capture events',
+  errors:            'Error-level events',
+  warnings:          'Warnings — degraded functionality',
+  system:            'Miscellaneous system events',
+};
+
+let charts = {};
+function destroyAll() { Object.values(charts).forEach(c => c.destroy()); charts = {}; }
+function mkChart(id, config) {
+  if (charts[id]) charts[id].destroy();
+  const ctx = document.getElementById(id).getContext('2d');
+  charts[id] = new Chart(ctx, config);
+}
+
+const BASE_OPTS = {
+  responsive: true,
+  maintainAspectRatio: true,
+  animation: { duration: 600, easing: 'easeOutQuart' },
+  plugins: {
+    legend: { labels: { color: '#94a3b8', font: { size: 10 }, boxWidth: 10, padding: 12 } },
+    tooltip: {
+      backgroundColor: '#0d1426',
+      titleColor: '#e2e8f0',
+      bodyColor: '#94a3b8',
+      borderColor: '#1a2d4a',
+      borderWidth: 1,
+      padding: 10,
+      cornerRadius: 8,
+    },
+  },
+  scales: {
+    x: { ticks: { color: '#64748b', font: { size: 10 } }, grid: { color: '#1a2d4a55' } },
+    y: { ticks: { color: '#64748b', font: { size: 10 } }, grid: { color: '#1a2d4a55' } },
+  },
+};
+
+function hourLabel(h) {
+  h = parseInt(h);
+  if (h === 0) return '12am'; if (h < 12) return `${h}am`;
+  if (h === 12) return '12pm'; return `${h-12}pm`;
+}
+
+function gradientBar(ctx, color) {
+  const g = ctx.createLinearGradient(0, 0, 0, 260);
+  g.addColorStop(0, color + 'ee');
+  g.addColorStop(1, color + '55');
+  return g;
+}
+
+// ── Stat card builder ──
+function buildStats(items, containerId) {
+  document.getElementById(containerId).innerHTML = items.map((s, i) => `
+    <div class="stat-card" style="animation-delay:${i * 0.05}s">
+      <style>.stat-card:nth-child(${i+1})::before { background: ${s.color || PALETTE[i]}; }</style>
+      <span class="icon">${s.icon}</span>
+      <div class="label">${s.label}</div>
+      <div class="value" style="color:${s.color || PALETTE[i]}">${s.value}</div>
+      <div class="sub">${s.sub}</div>
+      <div class="glow-bg" style="background:${s.color || PALETTE[i]}"></div>
+    </div>`).join('');
+}
+
+function renderStats(data) {
+  const agg = data.aggregations;
+  const dates = Object.keys(agg.by_date);
+  buildStats([
+    { icon:'📋', label:'Total Events', value: data.total_events.toLocaleString(), sub:`${dates.length} days`, color:'#3b82f6' },
+    { icon:'🔗', label:'Log Sources', value: Object.keys(agg.by_source).length, sub: Object.keys(agg.by_source).join(', '), color:'#10b981' },
+    { icon:'🏷', label:'Categories', value: Object.keys(agg.by_category).length, sub:'distinct types', color:'#8b5cf6' },
+    { icon:'⚠️', label:'Errors', value:(agg.by_level.Error||0).toLocaleString(), sub:`+${(agg.by_level.Warn||0).toLocaleString()} warnings`, color:'#ef4444' },
+    { icon:'🤖', label:'Claude Hooks', value:((agg.by_category.claude_tool_calls||0)+(agg.by_category.claude_prompts||0)).toLocaleString(), sub:'tool calls + prompts', color:'#f59e0b' },
+  ], 'stats-row');
+}
+
+function renderLLM(llm) {
+  document.getElementById('llm-summary').textContent = llm.summary || '';
+  document.getElementById('llm-activity').textContent = llm.activity_patterns || '';
+  document.getElementById('llm-key-events').innerHTML =
+    (llm.key_events||[]).map(e=>`<div class="analysis-item event">${e}</div>`).join('') || '<div class="analysis-item event" style="color:var(--muted)">None</div>';
+  document.getElementById('llm-anomalies').innerHTML =
+    (llm.anomalies||[]).map(e=>`<div class="analysis-item anomaly">${e}</div>`).join('') || '<div class="analysis-item anomaly">None detected</div>';
+  document.getElementById('llm-insights').innerHTML =
+    (llm.insights||[]).map(e=>`<div class="analysis-item insight">${e}</div>`).join('');
+}
+
+function renderCharts(data) {
+  const agg = data.aggregations;
+  const cats = Object.keys(agg.by_category);
+  const catColors = {};
+  cats.forEach((c, i) => { catColors[c] = PALETTE[i % PALETTE.length]; });
+
+  const hours = Array.from({length: 24}, (_, i) => i);
+
+  // Hour stacked
+  mkChart('chart-hour', {
+    type: 'bar',
+    data: {
+      labels: hours.map(h => hourLabel(h)),
+      datasets: cats.map((cat, i) => ({
+        label: cat.replace(/_/g,' '),
+        data: hours.map(h => (agg.by_hour_cat[String(h)]||{})[cat]||0),
+        backgroundColor: catColors[cat] + 'bb',
+        stack: 'stack', borderRadius: 2,
+      })),
+    },
+    options: { ...BASE_OPTS,
+      plugins: { ...BASE_OPTS.plugins, legend: { ...BASE_OPTS.plugins.legend, position:'bottom' } },
+      scales: { ...BASE_OPTS.scales, x:{...BASE_OPTS.scales.x,stacked:true}, y:{...BASE_OPTS.scales.y,stacked:true} }
+    },
+  });
+
+  // Date stacked
+  const dates = Object.keys(agg.by_date_cat);
+  mkChart('chart-date-stacked', {
+    type: 'bar',
+    data: {
+      labels: dates,
+      datasets: cats.map(cat => ({
+        label: cat.replace(/_/g,' '),
+        data: dates.map(d => (agg.by_date_cat[d]||{})[cat]||0),
+        backgroundColor: catColors[cat] + 'bb',
+        stack: 'stack', borderRadius: 2,
+      })),
+    },
+    options: { ...BASE_OPTS,
+      plugins: { ...BASE_OPTS.plugins, legend: { ...BASE_OPTS.plugins.legend, position:'bottom' } },
+      scales: { ...BASE_OPTS.scales, x:{...BASE_OPTS.scales.x,stacked:true}, y:{...BASE_OPTS.scales.y,stacked:true} }
+    },
+  });
+
+  // Category doughnut
+  mkChart('chart-category', {
+    type: 'doughnut',
+    data: {
+      labels: cats.map(c => c.replace(/_/g,' ')),
+      datasets: [{ data: cats.map(c=>agg.by_category[c]), backgroundColor: cats.map((_,i)=>PALETTE[i%PALETTE.length]+'dd'), borderColor:'#06091a', borderWidth:2, hoverOffset:6 }],
+    },
+    options: { ...BASE_OPTS, cutout:'62%',
+      plugins: { ...BASE_OPTS.plugins, legend: { position:'right', labels:{ color:'#94a3b8', font:{size:10}, boxWidth:10, padding:8 } } }
+    },
+  });
+
+  // Source bar
+  const sources = Object.keys(agg.by_source);
+  const srcColors = { endpoint:'#3b82f6', extension:'#10b981', hooks:'#8b5cf6' };
+  mkChart('chart-source', {
+    type: 'bar',
+    data: {
+      labels: sources,
+      datasets: [{ label:'Events', data: sources.map(s=>agg.by_source[s]), backgroundColor: sources.map(s=>(srcColors[s]||'#f59e0b')+'bb'), borderRadius:6 }],
+    },
+    options: { ...BASE_OPTS, indexAxis:'y', plugins:{ ...BASE_OPTS.plugins, legend:{display:false} } },
+  });
+
+  // Category table
+  const tbl = document.getElementById('cat-table');
+  tbl.innerHTML = '<tr><th>Category</th><th>Events</th><th>Description</th></tr>' +
+    cats.map((cat,i) => `
+      <tr>
+        <td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${PALETTE[i%PALETTE.length]};margin-right:8px;vertical-align:middle"></span>${cat.replace(/_/g,' ')}</td>
+        <td style="color:var(--muted2);font-weight:600">${(agg.by_category[cat]||0).toLocaleString()}</td>
+        <td style="color:var(--muted)">${CATEGORY_DESCRIPTIONS[cat]||'—'}</td>
+      </tr>`).join('');
+}
+
+function renderOutbound(data) {
+  const out = data.outbound;
+  const agg = out.aggregations;
+  const types = Object.keys(agg.by_type);
+  const typeColors = {};
+  types.forEach((t,i) => { typeColors[t] = PALETTE[i%PALETTE.length]; });
+
+  const blocked = agg.blocked_count||0;
+  buildStats([
+    { icon:'📤', label:'Total Outbound', value:out.total.toLocaleString(), sub:'to Nightfall server', color:'#10b981' },
+    { icon:'📋', label:'Clipboard Events', value:((agg.by_type.clipboard_copy||0)+(agg.by_type.clipboard_paste||0)).toLocaleString(), sub:'copy + paste tracked', color:'#3b82f6' },
+    { icon:'🔄', label:'Log Heartbeats', value:(agg.by_type.sendlogs_heartbeat||0).toLocaleString(), sub:'SENDLOGS batches ~60s', color:'#8b5cf6' },
+    { icon:'🌐', label:'Unique Domains', value:Object.keys(agg.top_domains).length, sub:'browser domains tracked', color:'#f59e0b' },
+    { icon:'🚫', label:'Blocked', value:blocked.toLocaleString(), sub: blocked>0?'DLP policy triggered':'all events allowed', color: blocked>0?'#ef4444':'#10b981' },
+  ], 'outbound-stats');
+
+  // Hour bar
+  const hours = Array.from({length:24},(_,i)=>i);
+  const ctx = document.getElementById('chart-out-hour').getContext('2d');
+  const grad = ctx.createLinearGradient(0,0,0,250);
+  grad.addColorStop(0,'#10b98199'); grad.addColorStop(1,'#10b98122');
+  mkChart('chart-out-hour', {
+    type:'bar',
+    data: {
+      labels: hours.map(h=>hourLabel(h)),
+      datasets: [{ label:'Outbound events', data:hours.map(h=>agg.by_hour[String(h)]||0), backgroundColor:grad, borderRadius:4 }],
+    },
+    options: { ...BASE_OPTS, plugins:{ ...BASE_OPTS.plugins, legend:{display:false} } },
+  });
+
+  // Date stacked
+  const dates = Object.keys(agg.by_date_type);
+  mkChart('chart-out-date', {
+    type:'bar',
+    data: {
+      labels:dates,
+      datasets: types.map(t=>({
+        label:t.replace(/_/g,' '),
+        data:dates.map(d=>(agg.by_date_type[d]||{})[t]||0),
+        backgroundColor:typeColors[t]+'bb', stack:'stack', borderRadius:2,
+      })),
+    },
+    options: { ...BASE_OPTS,
+      plugins:{ ...BASE_OPTS.plugins, legend:{...BASE_OPTS.plugins.legend,position:'bottom'} },
+      scales:{...BASE_OPTS.scales, x:{...BASE_OPTS.scales.x,stacked:true}, y:{...BASE_OPTS.scales.y,stacked:true}}
+    },
+  });
+
+  // Type doughnut
+  mkChart('chart-out-type', {
+    type:'doughnut',
+    data: {
+      labels:types.map(t=>t.replace(/_/g,' ')),
+      datasets:[{data:types.map(t=>agg.by_type[t]),backgroundColor:types.map((_,i)=>PALETTE[i%PALETTE.length]+'dd'),borderColor:'#06091a',borderWidth:2,hoverOffset:6}],
+    },
+    options: { ...BASE_OPTS, cutout:'62%',
+      plugins:{ ...BASE_OPTS.plugins, legend:{position:'right',labels:{color:'#94a3b8',font:{size:10},boxWidth:10,padding:8}} }
+    },
+  });
+
+  // Top domains bar
+  const domains = Object.keys(agg.top_domains).slice(0,12);
+  mkChart('chart-out-domains', {
+    type:'bar',
+    data: {
+      labels:domains,
+      datasets:[{label:'Events',data:domains.map(d=>agg.top_domains[d]),backgroundColor:'#f59e0bbb',borderRadius:4}],
+    },
+    options:{ ...BASE_OPTS, indexAxis:'y', plugins:{...BASE_OPTS.plugins,legend:{display:false}} },
+  });
+
+  // Domain detail table
+  const maxCount = Math.max(...Object.values(agg.top_domains));
+  const domTbl = document.getElementById('domain-detail-table');
+  domTbl.innerHTML = '<tr><th>Domain</th><th>Events</th><th>Share</th></tr>' +
+    Object.entries(agg.top_domains).slice(0,15).map(([d,c]) => `
+      <tr>
+        <td style="font-family:monospace;font-size:0.75rem">${d}</td>
+        <td style="color:var(--muted2);font-weight:600">${c.toLocaleString()}</td>
+        <td style="min-width:120px">
+          <div style="font-size:0.68rem;color:var(--muted);margin-bottom:2px">${(c/out.total*100).toFixed(1)}%</div>
+          <div class="domain-bar" style="width:${Math.round(c/maxCount*100)}px"></div>
+        </td>
+      </tr>`).join('');
+
+  // Outbound type ref table
+  const refTbl = document.getElementById('out-ref-table');
+  refTbl.innerHTML = '<tr><th></th><th>Event Type</th><th>Count</th><th>Description</th></tr>' +
+    types.map((t,i) => `
+      <tr>
+        <td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${PALETTE[i%PALETTE.length]};margin-right:4px;vertical-align:middle"></span></td>
+        <td style="font-family:monospace;font-size:0.75rem">${t.replace(/_/g,' ')}</td>
+        <td style="color:var(--muted2);font-weight:600">${(agg.by_type[t]||0).toLocaleString()}</td>
+        <td style="color:var(--muted);font-size:0.75rem">${OUTBOUND_DESCRIPTIONS[t]||'—'}</td>
+      </tr>`).join('');
+}
+
+function renderSourceEvents(data) {
+  const enums = data.source_events || [];
+
+  // Coverage horizontal bar
+  mkChart('chart-src-coverage', {
+    type:'bar',
+    data: {
+      labels: enums.map(e=>e.enum),
+      datasets:[
+        {label:'Observed',data:enums.map(e=>e.observed_in_logs),backgroundColor:'#10b98199',borderRadius:4},
+        {label:'Unseen',data:enums.map(e=>e.total_cases-e.observed_in_logs),backgroundColor:'#ef444430',borderRadius:4},
+      ],
+    },
+    options: { ...BASE_OPTS, indexAxis:'y',
+      plugins:{ ...BASE_OPTS.plugins, legend:{...BASE_OPTS.plugins.legend} },
+      scales:{ ...BASE_OPTS.scales, x:{...BASE_OPTS.scales.x,stacked:true}, y:{...BASE_OPTS.scales.y,stacked:true,ticks:{color:'#64748b',font:{size:9}}} }
+    },
+  });
+
+  // Subsystem coverage
+  const subs = {};
+  enums.forEach(e => {
+    if(!subs[e.subsystem]) subs[e.subsystem]={total:0,observed:0};
+    subs[e.subsystem].total+=e.total_cases; subs[e.subsystem].observed+=e.observed_in_logs;
+  });
+  const subNames = Object.keys(subs);
+  mkChart('chart-src-subsystem', {
+    type:'bar',
+    data: {
+      labels: subNames,
+      datasets:[
+        {label:'Observed',data:subNames.map(s=>subs[s].observed),backgroundColor:subNames.map(s=>(SUBSYSTEM_COLORS[s]||'#3b82f6')+'99'),borderRadius:4},
+        {label:'Unseen',data:subNames.map(s=>subs[s].total-subs[s].observed),backgroundColor:'#1a2d4a',borderRadius:4},
+      ],
+    },
+    options: { ...BASE_OPTS,
+      plugins:{ ...BASE_OPTS.plugins, legend:{...BASE_OPTS.plugins.legend} },
+      scales:{...BASE_OPTS.scales, x:{...BASE_OPTS.scales.x,stacked:true}, y:{...BASE_OPTS.scales.y,stacked:true}}
+    },
+  });
+
+  // Enum detail blocks
+  const container = document.getElementById('src-enum-blocks');
+  container.innerHTML = enums.map((e, idx) => {
+    const pct = e.total_cases ? Math.round(e.observed_in_logs/e.total_cases*100) : 0;
+    const pillColor = pct===100?'#10b981':pct>0?'#f59e0b':'#ef4444';
+    const pillBg   = pct===100?'#0a1f16':pct>0?'#1a1008':'#1a0808';
+    const subColor = SUBSYSTEM_COLORS[e.subsystem]||'#64748b';
+
+    const cases = e.cases.map(c => `
+      <div class="case-pill ${c.observed?'observed':'unobserved'}" title="${c.file}">
+        <span class="case-mark" style="color:${c.observed?'#10b981':'#ef444466'}">${c.observed?'✓':'✗'}</span>
+        <span class="case-name">${c.case}</span>
+        ${c.raw!==c.case?`<span class="case-raw">${c.raw}</span>`:''}
+        ${c.observed&&c.count>0?`<span class="case-count">${c.count.toLocaleString()}×</span>`:''}
+      </div>`).join('');
+
+    return `
+      <div class="enum-block">
+        <div class="enum-header" onclick="toggleEnum(${idx})">
+          <div class="enum-header-left">
+            <span class="enum-chevron" id="chev-${idx}">▶</span>
+            <h4>${e.enum}</h4>
+            <span class="subsystem-tag" style="color:${subColor}">${e.subsystem}</span>
+          </div>
+          <div class="meta">
+            <span style="color:var(--muted2)">${e.total_cases} types</span>
+            <div class="coverage-bar-wrap">
+              <div class="coverage-bar-fill" style="width:${pct}%;background:${pillColor}"></div>
+            </div>
+            <span class="coverage-pill" style="color:${pillColor};background:${pillBg};border:1px solid ${pillColor}40">
+              ${e.observed_in_logs}/${e.total_cases} &nbsp;${pct}%
+            </span>
+          </div>
+        </div>
+        <div class="enum-body" id="enum-body-${idx}">
+          <p class="enum-desc">${e.description}</p>
+          <div class="case-grid">${cases}</div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function toggleEnum(idx) {
+  const body = document.getElementById(`enum-body-${idx}`);
+  const chev = document.getElementById(`chev-${idx}`);
+  body.classList.toggle('open');
+  chev.classList.toggle('open');
+}
+
+async function loadData() {
+  const btn = document.getElementById('refresh-btn');
+  btn.disabled = true; btn.textContent = '⏳ Analyzing…';
+  document.getElementById('loading').classList.add('active');
+  document.getElementById('content').style.display = 'none';
+  document.getElementById('error-msg').style.display = 'none';
+  document.getElementById('live-dot').classList.remove('active');
+
+  try {
+    const res = await fetch('/api/analyze');
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
+    const data = await res.json();
+
+    destroyAll();
+    renderStats(data);
+    renderLLM(data.llm_analysis||{});
+    renderCharts(data);
+    renderOutbound(data);
+    renderSourceEvents(data);
+
+    document.getElementById('content').style.display = 'block';
+    const now = new Date();
+    document.getElementById('last-updated').textContent = `Updated ${now.toLocaleTimeString()}`;
+    document.getElementById('footer-ts').textContent = now.toLocaleString();
+    document.getElementById('live-dot').classList.add('active');
+  } catch (err) {
+    const el = document.getElementById('error-msg');
+    el.style.display = 'block';
+    el.textContent = `Error: ${err.message}`;
+  } finally {
+    document.getElementById('loading').classList.remove('active');
+    btn.disabled = false; btn.textContent = '↺ Re-analyze';
+  }
+}
+</script>
+</body>
+</html>

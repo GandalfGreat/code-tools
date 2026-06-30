@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Nightfall — DLP Hook Traces</title>
+<style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #06091a; --surface: #0d1426; --card: #111d30; --border: #1a2d4a; --border2: #243652;
+      --green: #10b981; --red: #ef4444; --blue: #3b82f6; --purple: #8b5cf6;
+      --orange: #f59e0b; --cyan: #06b6d4; --yellow: #eab308;
+      --text: #e2e8f0; --muted: #64748b; --muted2: #94a3b8;
+      --radius: 12px; --radius-sm: 7px;
+    }
+    @keyframes fadeUp { from{opacity:0;transform:translateY(12px)} to{opacity:1;transform:translateY(0)} }
+    @keyframes spin { to{transform:rotate(360deg)} }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+    body { background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,'Inter',sans-serif; min-height:100vh;
+      background-image: radial-gradient(ellipse 80% 40% at 50% -10%,#1a3a6618,transparent); }
+
+    /* Header */
+    header { display:flex; align-items:center; justify-content:space-between; padding:16px 28px;
+      border-bottom:1px solid var(--border); backdrop-filter:blur(12px);
+      position:sticky; top:0; z-index:100; background:#06091acc; }
+    .logo { display:flex; align-items:center; gap:10px; }
+    .logo-icon { width:34px; height:34px; background:linear-gradient(135deg,#3b82f6,#8b5cf6);
+      border-radius:9px; display:flex; align-items:center; justify-content:center; font-size:1.1rem;
+      box-shadow:0 0 16px #3b82f630; }
+    .logo h1 { font-size:1rem; font-weight:700; }
+    .logo h1 span { color:var(--blue); }
+    .back-btn { background:#1a2d4a; color:var(--muted2); border:1px solid var(--border); padding:7px 16px;
+      border-radius:var(--radius-sm); font-size:0.8rem; cursor:pointer; text-decoration:none; transition:all .15s; }
+    .back-btn:hover { background:var(--border2); color:var(--text); }
+
+    main { padding:24px 28px; }
+
+    /* Stats */
+    .stats-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:12px; margin-bottom:22px; }
+    .stat-card { background:var(--card); border:1px solid var(--border); border-radius:var(--radius);
+      padding:16px; position:relative; overflow:hidden; animation:fadeUp .35s ease both; }
+    .stat-card::before { content:''; position:absolute; top:0; left:0; right:0; height:2px; }
+    .stat-label { font-size:0.65rem; color:var(--muted); text-transform:uppercase; letter-spacing:.07em; margin-bottom:5px; }
+    .stat-value { font-size:1.6rem; font-weight:800; letter-spacing:-.03em; }
+    .stat-sub { font-size:0.65rem; color:var(--muted2); margin-top:4px; }
+
+    /* Filters */
+    .filter-bar { display:flex; align-items:center; gap:10px; margin-bottom:16px; flex-wrap:wrap; }
+    .filter-bar label { font-size:0.72rem; color:var(--muted); }
+    .filter-btn { background:var(--card); border:1px solid var(--border); color:var(--muted2);
+      padding:5px 14px; border-radius:20px; font-size:0.75rem; cursor:pointer; transition:all .15s; }
+    .filter-btn.active { border-color:var(--blue); color:var(--blue); background:#0d1f3a; }
+    .filter-btn.allow.active { border-color:var(--green); color:var(--green); background:#0a1f16; }
+    .filter-btn.block.active { border-color:var(--red); color:var(--red); background:#1a0808; }
+    .filter-btn.error.active { border-color:var(--orange); color:var(--orange); background:#1a1008; }
+    .search-box { background:var(--card); border:1px solid var(--border); color:var(--text);
+      padding:6px 12px; border-radius:var(--radius-sm); font-size:0.78rem; width:200px; outline:none; }
+    .search-box:focus { border-color:var(--blue); }
+    .filter-info { margin-left:auto; font-size:0.72rem; color:var(--muted); }
+
+    /* Trace table */
+    .trace-table-wrap { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; }
+    .trace-table-header { display:grid; grid-template-columns:90px 130px 140px 1fr 100px 80px;
+      padding:8px 16px; font-size:0.65rem; color:var(--muted); text-transform:uppercase; letter-spacing:.07em;
+      border-bottom:1px solid var(--border); background:#0d1426; }
+    .trace-row { border-bottom:1px solid #0d1a2e; cursor:pointer; transition:background .12s; }
+    .trace-row:last-child { border-bottom:none; }
+    .trace-row:hover { background:#ffffff05; }
+    .trace-row-main { display:grid; grid-template-columns:90px 130px 140px 1fr 100px 80px;
+      padding:9px 16px; align-items:center; }
+    .trace-row.expanded .trace-row-main { background:#0d1f3a30; }
+
+    /* Verdict badges */
+    .verdict { display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border-radius:20px;
+      font-size:0.68rem; font-weight:700; text-transform:uppercase; }
+    .verdict.allow { background:#0a1f16; color:var(--green); border:1px solid #1a4a30; }
+    .verdict.block { background:#1a0808; color:var(--red); border:1px solid #5c1a1a; animation:pulse 2s infinite; }
+    .verdict.error { background:#1a1008; color:var(--orange); border:1px solid #4a3010; }
+    .verdict.unknown { background:#1a1a2a; color:var(--muted); border:1px solid var(--border); }
+    .verdict::before { content:''; width:6px; height:6px; border-radius:50%; background:currentColor; }
+
+    /* Event type badge */
+    .event-badge { font-size:0.68rem; font-weight:600; padding:2px 8px; border-radius:4px; }
+    .event-badge.PreToolUse   { background:#1a2d4a; color:#60a5fa; }
+    .event-badge.PostToolUse  { background:#1a2040; color:#a78bfa; }
+    .event-badge.UserPromptSubmit { background:#0a1f16; color:#34d399; }
+    .event-badge.Stop         { background:#2d1515; color:#fca5a5; }
+    .event-badge.unknown      { background:#1a1a2a; color:var(--muted); }
+
+    /* Waterfall spans */
+    .waterfall-wrap { position:relative; height:14px; background:#0d1a2e; border-radius:4px; overflow:hidden; min-width:60px; }
+    .waterfall-span { position:absolute; height:100%; border-radius:2px; opacity:.85; transition:opacity .15s; }
+    .waterfall-span:hover { opacity:1; }
+
+    /* Tool chip */
+    .tool-chip { font-size:0.65rem; color:var(--muted); background:#1a2d4a; padding:1px 6px; border-radius:3px; font-family:monospace; }
+
+    /* Expanded trace detail */
+    .trace-detail { padding:0 16px 16px; animation:fadeUp .2s ease; }
+    .span-list { margin-top:8px; }
+    .span-row { display:flex; align-items:center; gap:12px; padding:6px 10px; border-radius:var(--radius-sm);
+      margin-bottom:4px; background:#0d1a2e; font-size:0.75rem; }
+    .span-dot { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+    .span-name { font-weight:600; width:110px; flex-shrink:0; }
+    .span-offset { font-family:monospace; color:var(--muted); font-size:0.68rem; width:60px; flex-shrink:0; }
+    .span-dur { font-family:monospace; font-size:0.7rem; width:70px; flex-shrink:0; }
+    .span-dur.hot { color:var(--orange); }
+    .span-msg { color:var(--muted2); font-size:0.7rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; }
+    .detail-meta { display:flex; gap:16px; flex-wrap:wrap; font-size:0.72rem; color:var(--muted2); margin-bottom:10px; }
+    .detail-meta span strong { color:var(--text); margin-right:4px; }
+
+    /* Flow diagram */
+    .flow-diagram { display:flex; align-items:center; gap:0; margin:14px 0 8px; overflow-x:auto; padding:2px 0; }
+    .flow-node { display:flex; flex-direction:column; align-items:center; gap:4px; flex-shrink:0; }
+    .flow-node-box { padding:6px 12px; border-radius:6px; font-size:0.68rem; font-weight:700; text-align:center;
+      border:1px solid; white-space:nowrap; }
+    .flow-node-dur { font-size:0.6rem; color:var(--muted); font-family:monospace; }
+    .flow-arrow { color:var(--border2); font-size:1.1rem; margin:0 2px; padding-bottom:14px; flex-shrink:0; }
+
+    /* Empty state */
+    .empty-state { text-align:center; padding:60px 20px; color:var(--muted); }
+    .empty-state .icon { font-size:3rem; margin-bottom:12px; }
+    .empty-state h3 { font-size:1rem; color:var(--muted2); margin-bottom:6px; }
+    .empty-state p { font-size:0.8rem; }
+
+    /* Loader */
+    .loader { display:flex; align-items:center; justify-content:center; flex-direction:column; gap:14px; height:300px; }
+    .spinner { width:40px; height:40px; border:3px solid var(--border); border-top-color:var(--blue); border-radius:50%; animation:spin .7s linear infinite; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">🔍</div>
+    <div><h1>DLP Hook <span>Traces</span></h1></div>
+  </div>
+  <a href="/" class="back-btn">← Dashboard</a>
+</header>
+
+<main>
+  <div class="loader" id="loader"><div class="spinner"></div><span style="color:var(--muted);font-size:.85rem">Loading traces…</span></div>
+  <div id="content" style="display:none">
+
+    <!-- Stats -->
+    <div class="stats-row" id="stats-row"></div>
+
+    <!-- Filters -->
+    <div class="filter-bar">
+      <label>Verdict:</label>
+      <button class="filter-btn active" onclick="setVerdictFilter('all',this)">All</button>
+      <button class="filter-btn allow" onclick="setVerdictFilter('allow',this)">Allow</button>
+      <button class="filter-btn block" onclick="setVerdictFilter('block',this)">Block</button>
+      <button class="filter-btn error" onclick="setVerdictFilter('error',this)">Error</button>
+      <label style="margin-left:8px">Event:</label>
+      <button class="filter-btn active" onclick="setEventFilter('all',this)">All</button>
+      <button class="filter-btn" onclick="setEventFilter('PreToolUse',this)">PreToolUse</button>
+      <button class="filter-btn" onclick="setEventFilter('PostToolUse',this)">PostToolUse</button>
+      <button class="filter-btn" onclick="setEventFilter('UserPromptSubmit',this)">Prompt</button>
+      <button class="filter-btn" onclick="setEventFilter('Stop',this)">Stop</button>
+      <input class="search-box" id="search" placeholder="Search tool, session…" oninput="applyFilters()"/>
+      <span class="filter-info" id="filter-info"></span>
+    </div>
+
+    <!-- Trace table -->
+    <div class="trace-table-wrap">
+      <div class="trace-table-header">
+        <span>Time</span>
+        <span>Event</span>
+        <span>Tool / Session</span>
+        <span>Span Waterfall</span>
+        <span>Duration</span>
+        <span>Verdict</span>
+      </div>
+      <div id="trace-list"></div>
+    </div>
+
+  </div>
+</main>
+
+<script>
+let allTraces = [];
+let verdictFilter = 'all';
+let eventFilter = 'all';
+let expandedId = null;
+
+const VERDICT_COLORS = { allow:'#10b981', block:'#ef4444', error:'#f59e0b', unknown:'#64748b' };
+const EVENT_COLORS   = { PreToolUse:'#60a5fa', PostToolUse:'#a78bfa', UserPromptSubmit:'#34d399', Stop:'#fca5a5' };
+
+async function init() {
+  const res = await fetch('/api/traces');
+  const data = await res.json();
+  allTraces = data.traces.reverse(); // newest first
+
+  renderStats(data);
+  applyFilters();
+  document.getElementById('loader').style.display = 'none';
+  document.getElementById('content').style.display = 'block';
+}
+
+function renderStats(data) {
+  const blocked = data.by_verdict.block || 0;
+  const items = [
+    { label:'Total Traces', value:data.total.toLocaleString(), sub:'hook chains', color:'#3b82f6' },
+    { label:'Allow', value:(data.by_verdict.allow||0).toLocaleString(), sub:'DLP pass', color:'#10b981' },
+    { label:'Block', value:blocked.toLocaleString(), sub: blocked>0?'DLP blocked':'none detected', color: blocked>0?'#ef4444':'#64748b' },
+    { label:'Avg Latency', value:data.avg_ms+'ms', sub:'relay→verdict', color:'#f59e0b' },
+    { label:'p50', value:data.p50_ms+'ms', sub:'median', color:'#8b5cf6' },
+    { label:'p95', value:data.p95_ms+'ms', sub:'95th pct', color:'#06b6d4' },
+    { label:'p99', value:data.p99_ms+'ms', sub:'99th pct', color:'#ec4899' },
+  ];
+  document.getElementById('stats-row').innerHTML = items.map((s,i) => `
+    <div class="stat-card" style="animation-delay:${i*.04}s">
+      <style>.stat-card:nth-child(${i+1})::before{background:${s.color}}</style>
+      <div class="stat-label">${s.label}</div>
+      <div class="stat-value" style="color:${s.color}">${s.value}</div>
+      <div class="stat-sub">${s.sub}</div>
+    </div>`).join('');
+}
+
+function setVerdictFilter(v, btn) {
+  verdictFilter = v;
+  document.querySelectorAll('.filter-btn').forEach(b => {
+    if (['all','allow','block','error'].includes(b.textContent.toLowerCase())) b.classList.remove('active');
+  });
+  btn.classList.add('active');
+  applyFilters();
+}
+
+function setEventFilter(e, btn) {
+  eventFilter = e;
+  document.querySelectorAll('.filter-btn').forEach(b => {
+    if (['all','pretooluse','posttooluse','prompt','stop'].includes(b.textContent.toLowerCase())) b.classList.remove('active');
+  });
+  btn.classList.add('active');
+  applyFilters();
+}
+
+function applyFilters() {
+  const q = (document.getElementById('search')?.value||'').toLowerCase();
+  let filtered = allTraces.filter(t => {
+    if (verdictFilter !== 'all' && t.verdict !== verdictFilter) return false;
+    if (eventFilter !== 'all' && t.event !== eventFilter) return false;
+    if (q && !JSON.stringify(t).toLowerCase().includes(q)) return false;
+    return true;
+  });
+  document.getElementById('filter-info').textContent = `${filtered.length} trace${filtered.length!==1?'s':''}`;
+  renderTraceList(filtered.slice(0, 200));
+}
+
+function renderTraceList(traces) {
+  const container = document.getElementById('trace-list');
+  if (!traces.length) {
+    container.innerHTML = `<div class="empty-state"><div class="icon">🔍</div><h3>No traces match</h3><p>Try adjusting the filters above.</p></div>`;
+    return;
+  }
+
+  container.innerHTML = traces.map(t => {
+    const maxMs = Math.max(...t.spans.map(s => s.offset_ms + (s.duration_ms||0.1)));
+    const toolLabel = t.tool ? `<span class="tool-chip">${t.tool}</span>` : `<span style="color:var(--muted);font-size:.65rem">${t.session}</span>`;
+    const wf = buildWaterfall(t.spans, maxMs);
+    const dur = t.total_ms < 1 ? `${(t.total_ms*1000).toFixed(0)}µs` : `${t.total_ms.toFixed(2)}ms`;
+    const isBlocked = t.verdict === 'block';
+
+    return `<div class="trace-row ${t.verdict==='block'?'blocked':''}" id="row-${t.id}" style="${isBlocked?'background:#1a080808;border-left:2px solid #ef4444;':''}">
+      <div class="trace-row-main" onclick="toggleDetail('${t.id}')">
+        <span style="font-size:.72rem;font-family:monospace;color:var(--muted2)">${t.time}</span>
+        <span class="event-badge ${t.event}">${t.event}</span>
+        <span>${toolLabel}</span>
+        <div class="waterfall-wrap">${wf}</div>
+        <span style="font-family:monospace;font-size:.75rem;color:${t.total_ms>2?'#f59e0b':t.total_ms>1?'var(--muted2)':'var(--green)'}">${dur}</span>
+        <span class="verdict ${t.verdict}">${t.verdict}</span>
+      </div>
+      <div id="detail-${t.id}" style="display:none">
+        ${buildDetail(t, maxMs)}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function buildWaterfall(spans, maxMs) {
+  if (!maxMs) return '';
+  return spans.map(s => {
+    const left  = (s.offset_ms / maxMs * 100).toFixed(1);
+    const width = Math.max((s.duration_ms / maxMs * 100), 0.5).toFixed(1);
+    return `<div class="waterfall-span" style="left:${left}%;width:${width}%;background:${s.color}" title="${s.label}: +${s.offset_ms}ms (${s.duration_ms}ms)"></div>`;
+  }).join('');
+}
+
+function buildDetail(t, maxMs) {
+  // Flow diagram
+  const flowNodes = t.spans.map(s => {
+    const isHot = s.label === 'DLP Scan';
+    const dur = s.duration_ms < 0.01 ? '—' : `${s.duration_ms.toFixed(2)}ms`;
+    return `<div class="flow-node">
+      <div class="flow-node-box" style="background:${s.color}18;border-color:${s.color}55;color:${isHot?(t.verdict==='block'?'#ef4444':s.color):s.color}">${s.label}${isHot&&t.verdict==='block'?' 🚫':''}</div>
+      <div class="flow-node-dur">${dur}</div>
+    </div>`;
+  });
+  const flow = flowNodes.join('<div class="flow-arrow">→</div>');
+
+  // Span list
+  const maxSpanMs = Math.max(...t.spans.map(s=>s.duration_ms));
+  const spans = t.spans.map(s => {
+    const isHot = s.duration_ms === maxSpanMs && maxSpanMs > 0.1;
+    return `<div class="span-row">
+      <div class="span-dot" style="background:${s.color}"></div>
+      <div class="span-name">${s.label}</div>
+      <div class="span-offset">+${s.offset_ms.toFixed(2)}ms</div>
+      <div class="span-dur ${isHot?'hot':''}">${s.duration_ms.toFixed(3)}ms${isHot?' ↑':''}</div>
+      <div class="span-msg" title="${s.msg}">${s.msg}</div>
+    </div>`;
+  }).join('');
+
+  return `<div class="trace-detail">
+    <div class="detail-meta">
+      <span><strong>ID</strong>${t.id}</span>
+      <span><strong>Session</strong>${t.session}</span>
+      <span><strong>Source</strong>${t.source}</span>
+      <span><strong>Content</strong>${t.content_bytes} bytes</span>
+      <span><strong>XPC payload</strong>${t.body_bytes} bytes</span>
+      <span><strong>DLP latency</strong>${t.latency_ms}ms</span>
+      <span><strong>Total</strong>${t.total_ms}ms</span>
+    </div>
+    <div class="flow-diagram">${flow}</div>
+    <div class="span-list">${spans}</div>
+  </div>`;
+}
+
+function toggleDetail(id) {
+  const el = document.getElementById(`detail-${id}`);
+  const row = document.getElementById(`row-${id}`);
+  const isOpen = el.style.display !== 'none';
+  if (expandedId && expandedId !== id) {
+    document.getElementById(`detail-${expandedId}`).style.display = 'none';
+    document.getElementById(`row-${expandedId}`)?.classList.remove('expanded');
+  }
+  el.style.display = isOpen ? 'none' : 'block';
+  row.classList.toggle('expanded', !isOpen);
+  expandedId = isOpen ? null : id;
+}
+
+init();
+</script>
+</body>
+</html>
